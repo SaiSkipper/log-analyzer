@@ -1,0 +1,67 @@
+import gzip
+from datetime import datetime, timedelta, timezone
+
+from log_analyzer.parser import parse_files, parse_line, parse_lines
+
+from .conftest import make_line
+
+COMBINED = (
+    '203.0.113.9 - alice [30/Nov/2026:13:55:36 +0300] "POST /login?next=/cart HTTP/2.0" 401 412 '
+    '"https://shop.example.com/" "python-requests/2.32.3"'
+)
+COMMON = '10.1.2.3 - - [01/Dec/2026:00:00:01 +0000] "GET /index.html HTTP/1.0" 304 -'
+
+
+def test_parses_combined_format():
+    entry = parse_line(COMBINED)
+
+    assert entry is not None
+    assert entry.ip == "203.0.113.9"
+    assert entry.user == "alice"
+    assert entry.timestamp == datetime(2026, 11, 30, 13, 55, 36, tzinfo=timezone(timedelta(hours=3)))
+    assert entry.method == "POST"
+    assert entry.path == "/login?next=/cart"
+    assert entry.route == "/login"
+    assert entry.protocol == "HTTP/2.0"
+    assert entry.status == 401
+    assert entry.size == 412
+    assert entry.referrer == "https://shop.example.com/"
+    assert entry.user_agent == "python-requests/2.32.3"
+    assert entry.is_error
+
+
+def test_parses_common_format_without_referrer_and_agent():
+    entry = parse_line(COMMON)
+
+    assert entry is not None
+    assert entry.user is None
+    assert entry.size == 0  # "-" means no body
+    assert entry.referrer is None
+    assert entry.user_agent is None
+    assert not entry.is_error
+
+
+def test_rejects_malformed_lines():
+    assert parse_line("GET /index.html") is None
+    assert parse_line('1.2.3.4 - - [not a date] "GET / HTTP/1.1" 200 1') is None
+    assert parse_line('1.2.3.4 - - [30/Nov/2026:13:55:36 +0300] "\\x16\\x03\\x01" 400 157 "-" "-"') is None
+
+
+def test_parse_lines_counts_malformed_and_skips_blank_lines():
+    result = parse_lines([make_line(), "", "   ", "junk", make_line(status=404)])
+
+    assert len(result.entries) == 2
+    assert result.malformed == 1
+
+
+def test_parse_files_reads_gzip_and_sorts_by_time(tmp_path):
+    later = tmp_path / "access.log"
+    later.write_text(make_line(path="/later", time="02/Dec/2026:08:00:00 +0300") + "\n", encoding="utf-8")
+    earlier = tmp_path / "access.log.1.gz"
+    with gzip.open(earlier, "wt", encoding="utf-8") as handle:
+        handle.write(make_line(path="/earlier", time="01/Dec/2026:08:00:00 +0300") + "\nbroken\n")
+
+    result = parse_files([later, earlier])
+
+    assert [e.path for e in result.entries] == ["/earlier", "/later"]
+    assert result.malformed == 1

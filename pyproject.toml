@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "log-analyzer"
+version = "1.0.0"
+description = "Command-line tool that turns Apache/Nginx access logs into traffic reports and flags suspicious activity."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["logs", "nginx", "apache", "security", "cli"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+log-analyzer = "log_analyzer.cli:main"
+
+[project.gui-scripts]
+log-analyzer-app = "log_analyzer.gui:main"
+
+[tool.setuptools.packages.find]
+include = ["log_analyzer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
