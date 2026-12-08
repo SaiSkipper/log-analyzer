@@ -65,3 +65,14 @@ def test_parse_files_reads_gzip_and_sorts_by_time(tmp_path):
 
     assert [e.path for e in result.entries] == ["/earlier", "/later"]
     assert result.malformed == 1
+
+
+def test_control_characters_from_the_log_are_made_visible():
+    # An attacker controls the request line: an ESC sequence could rewrite the terminal
+    # the text report is printed in, and a bidi override could make a path read backwards.
+    entry = parse_line(make_line(ip="10.0.0.9\x1b[2J", path="/a\x1b]0;owned\x07b\u202e", agent="x\x1b[31my"))
+
+    assert entry is not None
+    for value in (entry.ip, entry.path, entry.user_agent):
+        assert not any(ord(c) < 32 or c in "\x7f\u202e" for c in value)
+    assert entry.path == r"/a\x1b]0;owned\x07b\u202e"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 
 from .analyzer import Report
@@ -135,8 +136,12 @@ def format_text(report: Report, color: bool = False) -> str:
 
 
 def _md(text: str) -> str:
-    """Escape characters that would break a Markdown table cell."""
-    return text.replace("|", "\\|").replace("`", "\\`")
+    """Make text taken from the log safe in a Markdown table cell.
+
+    Whoever sent the request wrote this text, so it must not become HTML in a Markdown
+    viewer or break the table. HTML characters and backticks become entities (inside a
+    code span nothing can be escaped, so paths are not put in one) and "|" is escaped."""
+    return html.escape(text, quote=False).replace("`", "&#96;").replace("|", "\\|")
 
 
 def format_markdown(report: Report) -> str:
@@ -161,20 +166,20 @@ def format_markdown(report: Report) -> str:
     out += [f"| {st} | {n:,} | {n / total:.1%} |" for st, n in report.status_codes.items()]
 
     out += ["", "## Top IPs", "", "| # | IP | Requests |", "|---:|---|---:|"]
-    out += [f"| {i} | {ip} | {n:,} |" for i, (ip, n) in enumerate(report.top_ips, 1)]
+    out += [f"| {i} | {_md(ip)} | {n:,} |" for i, (ip, n) in enumerate(report.top_ips, 1)]
 
     out += ["", "## Top pages", "", "| # | Path | Requests |", "|---:|---|---:|"]
-    out += [f"| {i} | `{_md(p)}` | {n:,} |" for i, (p, n) in enumerate(report.top_paths, 1)]
+    out += [f"| {i} | {_md(p)} | {n:,} |" for i, (p, n) in enumerate(report.top_paths, 1)]
 
     if report.top_errors:
         out += ["", "## Most frequent errors", "", "| Status | Path | Count |", "|---|---|---:|"]
-        out += [f"| {st} | `{_md(p)}` | {n:,} |" for p, st, n in report.top_errors]
+        out += [f"| {st} | {_md(p)} | {n:,} |" for p, st, n in report.top_errors]
 
     out += ["", f"## Security findings ({len(report.findings)})", ""]
     if report.findings:
         out += ["| IP | Category | Requests | Example |", "|---|---|---:|---|"]
         out += [
-            f"| {f.ip} | {f.category} | {f.count:,} | `{_md(shorten(f.sample, 70))}` |"
+            f"| {_md(f.ip)} | {f.category} | {f.count:,} | {_md(shorten(f.sample, 70))} |"
             for f in report.findings
         ]
     else:

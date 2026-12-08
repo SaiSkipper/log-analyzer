@@ -28,6 +28,20 @@ LOG_PATTERN = re.compile(
 
 TIME_FORMAT = "%d/%b/%Y:%H:%M:%S %z"
 
+# A request line is written by whoever sent the request. Control characters (ESC and
+# friends) in it could rewrite the terminal a report is printed in, and bidi overrides
+# could make a path read in a different order, so both are shown as escapes instead.
+_HIDDEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def _escape_hidden(char: re.Match[str]) -> str:
+    code = ord(char.group())
+    return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+
+
+def _visible(value: str | None) -> str | None:
+    return None if value is None else _HIDDEN.sub(_escape_hidden, value)
+
 
 @dataclass(frozen=True, slots=True)
 class LogEntry:
@@ -77,16 +91,16 @@ def parse_line(line: str) -> LogEntry | None:
         return None
 
     return LogEntry(
-        ip=data["ip"],
-        user=_dash_to_none(data["user"]),
+        ip=_visible(data["ip"]),
+        user=_visible(_dash_to_none(data["user"])),
         timestamp=timestamp,
         method=data["method"],
-        path=data["path"],
-        protocol=data["protocol"],
+        path=_visible(data["path"]),
+        protocol=_visible(data["protocol"]),
         status=int(data["status"]),
         size=0 if data["size"] == "-" else int(data["size"]),
-        referrer=_dash_to_none(data["referrer"]),
-        user_agent=_dash_to_none(data["user_agent"]),
+        referrer=_visible(_dash_to_none(data["referrer"])),
+        user_agent=_visible(_dash_to_none(data["user_agent"])),
     )
 
 

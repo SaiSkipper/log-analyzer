@@ -74,3 +74,16 @@ def test_resolve_files_expands_globs(tmp_path):
 
     assert [p.name for p in found] == ["a.log", "b.log"]  # duplicates removed
     assert missing == ["none*.log"]
+
+
+def test_markdown_report_cannot_carry_html(tmp_path, capsys):
+    # A backtick in the path used to close the code span, letting the rest be read as HTML.
+    log = tmp_path / "access.log"
+    log.write_text(make_line(ip="10.0.0.1<b>", path="/x`<img/src=x/onerror=alert(1)>`|y") + "\n", encoding="utf-8")
+    target = tmp_path / "report.md"
+
+    assert main([str(log), "-f", "markdown", "-o", str(target)]) == EXIT_OK
+
+    text = target.read_text(encoding="utf-8")
+    assert "<img" not in text and "<b>" not in text
+    assert "&lt;img/src=x/onerror=alert(1)&gt;" in text
