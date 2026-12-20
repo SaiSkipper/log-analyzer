@@ -1,6 +1,6 @@
 # Log Analyzer
 
-![tests](https://img.shields.io/badge/tests-60%20passed-brightgreen)
+[![tests](https://github.com/SaiSkipper/log-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/SaiSkipper/log-analyzer/actions/workflows/tests.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![dependencies](https://img.shields.io/badge/dependencies-none-lightgrey)
 
