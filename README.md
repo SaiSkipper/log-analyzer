@@ -197,3 +197,7 @@ The tests also run on GitHub Actions on Linux and Windows with Python 3.10, 3.12
 - Live mode that follows a log file (`tail -f`) and alerts in real time
 - GeoIP lookup to show which countries the traffic comes from
 - Drag and drop files onto the window
+
+## License
+
+MIT, see [LICENSE](LICENSE).
