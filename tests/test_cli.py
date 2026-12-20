@@ -59,6 +59,21 @@ def test_missing_file_is_an_error(tmp_path, capsys):
     assert "no such file" in capsys.readouterr().err
 
 
+def test_file_that_is_not_an_access_log_is_an_error(tmp_path, capsys):
+    path = tmp_path / "app.log"
+    path.write_text("2026-11-30 10:00:01 INFO started\n2026-11-30 10:00:02 ERROR db down\n", encoding="utf-8")
+    assert main([str(path)]) == EXIT_ERROR
+    err = capsys.readouterr().err
+    assert "none of the 2 lines" in err and "combined" in err
+
+
+def test_empty_log_is_not_an_error(tmp_path, capsys):
+    path = tmp_path / "access.log"
+    path.write_text("", encoding="utf-8")
+    assert main([str(path)]) == EXIT_OK
+    assert "No requests matched" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("args", [["--status", "9xx"], ["--since", "yesterday"], ["--top", "0"]])
 def test_invalid_options_exit_with_usage_error(log_file, args):
     with pytest.raises(SystemExit) as error:

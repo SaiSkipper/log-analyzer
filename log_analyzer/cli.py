@@ -129,6 +129,10 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as error:
         print(f"log-analyzer: cannot read logs: {error}", file=sys.stderr)
         return EXIT_ERROR
+    if not parsed.entries and parsed.malformed:
+        print(f"log-analyzer: none of the {parsed.malformed:,} lines look like a web server access log "
+              "(Apache/Nginx combined or common format). Is this the right file?", file=sys.stderr)
+        return EXIT_ERROR
 
     entries = filter_entries(parsed.entries, since=args.since, until=args.until, status=args.status)
     thresholds = Thresholds(brute_force=args.brute_force_threshold, scanner=args.scan_threshold)
