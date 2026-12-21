@@ -12,7 +12,7 @@ dependencies = []
 keywords = ["logs", "nginx", "apache", "security", "cli"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 log-analyzer = "log_analyzer.cli:main"
@@ -26,3 +26,10 @@ include = ["log_analyzer*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

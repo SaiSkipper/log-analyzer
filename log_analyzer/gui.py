@@ -8,11 +8,11 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter as tk
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from typing import Callable
 
 from .analyzer import Report, analyze, filter_entries, parse_date, parse_status_filter
 from .parser import ParseResult, parse_files
@@ -423,7 +423,7 @@ class App:
         assert report is not None
 
         self.period_label.configure(text=f"Period: {period(report)}")
-        for (title, value), card in zip(self.card_widgets, summary_cards(report)):
+        for (title, value), card in zip(self.card_widgets, summary_cards(report), strict=False):
             title.configure(text=card.title)
             value.configure(text=card.value, fg=card.color)
 

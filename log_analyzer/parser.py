@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import gzip
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable, TextIO
+from typing import TextIO
 
 # One regex handles both formats: the referrer / user-agent part is optional,
 # so "common" log lines match as well as "combined" ones.

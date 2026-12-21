@@ -17,6 +17,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
+      - run: ruff check .
       - run: pytest -v
       - name: Run on the sample logs
         run: log-analyzer "sample_logs/*" --top 5
