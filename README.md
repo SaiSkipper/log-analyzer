@@ -88,18 +88,19 @@ The same report as Markdown: [docs/example-report.md](docs/example-report.md).
 
 ## Features
 
-- **Parses** the Apache/Nginx *combined* and *common* log formats with a single regular expression
+- **Parses** the Apache/Nginx *combined* and *common* log formats with a single regular expression, also with the
+  site name in front (`vhost_combined`) or extra fields at the end
 - **Reads several files at once**, glob patterns and gzip-compressed rotated logs (`access.log.1.gz`)
 - **Statistics**: requests, unique visitors, bandwidth, error rate, status codes, top IPs, top pages,
   most frequent errors and an hour-by-hour traffic chart
 - **Security checks**:
   | Finding | How it is detected |
   |---|---|
-  | SQL injection | `UNION SELECT`, `' OR '1'='1`, `; DROP TABLE`, `SLEEP(5)` in the URL |
-  | Path traversal | `../` sequences, including URL-encoded and double-encoded ones |
-  | Cross-site scripting | `<script>`, `javascript:`, `onerror=` in the URL |
-  | Sensitive file probe | requests for `.env`, `.git/`, `wp-config.php`, `*.sql` backups, phpMyAdmin |
-  | Brute-force login | many failed `POST` requests (401/403) to a login page from one IP |
+  | SQL injection | `UNION SELECT`, `' OR '1'='1`, `OR 1=1`, `; DROP TABLE`, `SLEEP(5)` in the URL, also with `/**/` for spaces |
+  | Path traversal | `../` sequences, including URL-encoded and double-encoded ones, `/etc/passwd` |
+  | Cross-site scripting | `<script>`, `<iframe>`, `javascript:`, `onerror=`, `onclick=` in the URL |
+  | Sensitive file probe | requests for `.env`, `.git/`, `.ssh/`, `wp-config.php`, `*.sql` backups, phpMyAdmin |
+  | Brute-force login | many failed `POST` requests to a login page from one IP (401, 403, 422, 429, or 200 from WordPress) |
   | Scanner | many `404 Not Found` responses for one IP |
 - **Filters** by date/time range and status code
 - **Output** as coloured terminal text, Markdown or JSON, to the screen or to a file

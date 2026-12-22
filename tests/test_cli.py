@@ -102,3 +102,23 @@ def test_markdown_report_cannot_carry_html(tmp_path, capsys):
     text = target.read_text(encoding="utf-8")
     assert "<img" not in text and "<b>" not in text
     assert "&lt;img/src=x/onerror=alert(1)&gt;" in text
+
+
+def test_the_report_never_replaces_the_log(log_file, capsys):
+    before = log_file.read_text(encoding="utf-8")
+
+    assert main([str(log_file), "--output", str(log_file)]) == 1
+
+    assert log_file.read_text(encoding="utf-8") == before
+    assert "choose another name" in capsys.readouterr().err
+
+
+def test_a_report_that_cannot_be_saved_is_an_error(log_file, tmp_path, capsys):
+    assert main([str(log_file), "--output", str(tmp_path)]) == 1
+    assert "cannot save the report" in capsys.readouterr().err
+
+
+def test_a_file_name_with_brackets(log_file, capsys):
+    odd = log_file.with_name("access[1].log")
+    log_file.rename(odd)
+    assert main([str(odd)]) == 0

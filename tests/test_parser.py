@@ -1,5 +1,8 @@
 import gzip
+import time
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from log_analyzer.parser import parse_files, parse_line, parse_lines
 
@@ -44,7 +47,61 @@ def test_parses_common_format_without_referrer_and_agent():
 def test_rejects_malformed_lines():
     assert parse_line("GET /index.html") is None
     assert parse_line('1.2.3.4 - - [not a date] "GET / HTTP/1.1" 200 1') is None
-    assert parse_line('1.2.3.4 - - [30/Nov/2026:13:55:36 +0300] "\\x16\\x03\\x01" 400 157 "-" "-"') is None
+    assert parse_line('1.2.3.4 - - [31/Feb/2026:13:55:36 +0300] "GET / HTTP/1.1" 200 1') is None
+    assert parse_line('1.2.3.4 - - [30/Foo/2026:13:55:36 +0300] "GET / HTTP/1.1" 200 1') is None
+
+
+STAMP = "[30/Nov/2026:13:55:36 +0300]"
+
+
+@pytest.mark.parametrize(("line", "method", "path"), [
+    (rf'1.2.3.4 - - {STAMP} "GET /a HTTP/1.1" 200 5 "-" "Mozilla \"x\" y"', "GET", "/a"),
+    (f'1.2.3.4 - - {STAMP} "GET /a?id=1 union select 2 HTTP/1.1" 200 5 "-" "x"', "GET", "/a?id=1 union select 2"),
+    (f'www.example.com:443 1.2.3.4 - - {STAMP} "GET /a HTTP/1.1" 200 5 "-" "x"', "GET", "/a"),
+    (f'1.2.3.4 - - {STAMP} "GET /a HTTP/1.1" 200 5 "-" "x" "9.9.9.9" rt=0.123', "GET", "/a"),
+    (f'1.2.3.4 - Jane Doe {STAMP} "GET /a HTTP/1.1" 200 5 "-" "x"', "GET", "/a"),
+    (f'\ufeff1.2.3.4 - - {STAMP} "GET /a HTTP/1.1" 200 5 "-" "x"', "GET", "/a"),
+    (f'1.2.3.4 - - {STAMP} "-" 408 0 "-" "-"', "-", "-"),
+    (rf'1.2.3.4 - - {STAMP} "\x16\x03\x01" 400 157 "-" "-"', "-", r"\x16\x03\x01"),
+])
+def test_lines_that_real_servers_write(line, method, path):
+    entry = parse_line(line)
+
+    assert entry is not None
+    assert (entry.ip, entry.method, entry.path) == ("1.2.3.4", method, path)
+
+
+def test_ipv6_address_is_not_taken_for_a_site_name():
+    for ip in ("::1", "2001:db8::8:443", "fe80::1"):
+        assert parse_line(make_line(ip=ip)).ip == ip
+
+
+def test_a_hostile_line_does_not_hang():
+    start = time.perf_counter()
+    for line in ("a" * 100_000, "1 - " + "x " * 50_000,
+                 f'1 - - {STAMP} "' + "\\" * 100_001, f'1 - - {STAMP} "GET ' + " " * 20_000 + 'x" 200 1'):
+        parse_line(line)
+    assert time.perf_counter() - start < 5
+
+
+def test_cut_off_gzip_gives_what_can_be_read(tmp_path):
+    path = tmp_path / "access.log.2.gz"
+    path.write_bytes(gzip.compress("\n".join(make_line(path=f"/{n}") for n in range(5000)).encode())[:-2000])
+
+    result = parse_files([path])
+
+    assert 0 < len(result.entries) < 5000
+    assert result.damaged == ["access.log.2.gz"]
+
+
+def test_the_content_decides_how_a_file_is_read(tmp_path):
+    plain, packed, utf16 = tmp_path / "a.gz", tmp_path / "b.log", tmp_path / "c.log"
+    plain.write_text(make_line(), encoding="utf-8")
+    packed.write_bytes(gzip.compress(make_line().encode()))
+    utf16.write_text(make_line(), encoding="utf-16")
+
+    for path in (plain, packed, utf16):
+        assert len(parse_files([path]).entries) == 1, path.name
 
 
 def test_parse_lines_counts_malformed_and_skips_blank_lines():

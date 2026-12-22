@@ -80,15 +80,15 @@ def resolve_files(patterns: list[str]) -> tuple[list[Path], list[str]]:
     found: list[Path] = []
     missing: list[str] = []
     for pattern in patterns:
-        if any(char in pattern for char in "*?["):
+        if Path(pattern).is_file():  # before the pattern check: a file may be called "access[1].log"
+            found.append(Path(pattern))
+        elif any(char in pattern for char in "*?["):
             matches = sorted(glob.glob(pattern, recursive=True))
             files = [Path(m) for m in matches if Path(m).is_file()]
             if files:
                 found.extend(files)
             else:
                 missing.append(pattern)
-        elif Path(pattern).is_file():
-            found.append(Path(pattern))
         else:
             missing.append(pattern)
     return list(dict.fromkeys(found)), missing
@@ -124,11 +124,17 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         return EXIT_ERROR
 
+    if args.output and any(args.output.resolve() == file.resolve() for file in files):
+        print(f"log-analyzer: {args.output} is one of the logs, choose another name for the report", file=sys.stderr)
+        return EXIT_ERROR
+
     try:
         parsed = parse_files(files)
     except OSError as error:
         print(f"log-analyzer: cannot read logs: {error}", file=sys.stderr)
         return EXIT_ERROR
+    for name in parsed.damaged:
+        print(f"log-analyzer: {name} is cut off or damaged, only its first part was read", file=sys.stderr)
     if not parsed.entries and parsed.malformed:
         print(f"log-analyzer: none of the {parsed.malformed:,} lines look like a web server access log "
               "(Apache/Nginx combined or common format). Is this the right file?", file=sys.stderr)
@@ -140,8 +146,12 @@ def main(argv: list[str] | None = None) -> int:
     output = render(report, args.format, color=_use_color(args))
 
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(output, encoding="utf-8")
+        try:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(output, encoding="utf-8")
+        except OSError as error:
+            print(f"log-analyzer: cannot save the report: {error}", file=sys.stderr)
+            return EXIT_ERROR
         print(f"Report saved to {args.output} ({len(report.findings)} security findings)")
     else:
         if hasattr(sys.stdout, "reconfigure"):

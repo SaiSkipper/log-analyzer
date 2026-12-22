@@ -37,29 +37,29 @@
 
 | # | Path | Requests |
 |---:|---|---:|
-| 1 | `/` | 1,059 |
-| 2 | `/products` | 849 |
-| 3 | `/api/v1/items` | 512 |
-| 4 | `/cart` | 366 |
-| 5 | `/static/js/app.js` | 355 |
+| 1 | / | 1,059 |
+| 2 | /products | 849 |
+| 3 | /api/v1/items | 512 |
+| 4 | /cart | 366 |
+| 5 | /static/js/app.js | 355 |
 
 ## Most frequent errors
 
 | Status | Path | Count |
 |---|---|---:|
-| 401 | `/login` | 45 |
-| 500 | `/products` | 13 |
-| 503 | `/api/v1/items` | 9 |
-| 500 | `/checkout` | 7 |
-| 404 | `/products/928` | 3 |
+| 401 | /login | 45 |
+| 500 | /products | 13 |
+| 503 | /api/v1/items | 9 |
+| 500 | /checkout | 7 |
+| 404 | /products/928 | 3 |
 
 ## Security findings (6)
 
 | IP | Category | Requests | Example |
 |---|---|---:|---|
-| 198.51.100.23 | Brute-force login | 45 | `/login` |
-| 203.0.113.200 | Scanner (many 404s) | 30 | `/.env` |
-| 203.0.113.66 | SQL injection | 24 | `/products?id=1 UNION SELECT username, password FROM users--` |
-| 203.0.113.200 | Sensitive file probe | 10 | `/.env` |
-| 198.51.100.77 | Cross-site scripting | 5 | `/search?q="><img src=x onerror=alert(1)>` |
-| 198.51.100.77 | Path traversal | 5 | `/download?file=../../../../etc/passwd` |
+| 198.51.100.23 | Brute-force login | 45 | /login |
+| 203.0.113.200 | Scanner (many 404s) | 30 | /.env |
+| 203.0.113.66 | SQL injection | 24 | /products?id=1 UNION SELECT username, password FROM users-- |
+| 203.0.113.200 | Sensitive file probe | 12 | /.env |
+| 198.51.100.77 | Cross-site scripting | 5 | /search?q="&gt;&lt;img src=x onerror=alert(1)&gt; |
+| 198.51.100.77 | Path traversal | 5 | /download?file=../../../../etc/passwd |

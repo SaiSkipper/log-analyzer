@@ -7,6 +7,7 @@ from log_analyzer.analyzer import (
     analyze,
     detect_threats,
     filter_entries,
+    parse_date,
     parse_status_filter,
 )
 
@@ -172,3 +173,42 @@ def test_filter_by_status():
     kept = filter_entries(entries, status=parse_status_filter("4xx,5xx"))
 
     assert [e.status for e in kept] == [404, 503]
+
+
+@pytest.mark.parametrize(("path", "category"), [
+    ("/p?id=1%20OR%201=1", "SQL injection"),
+    ("/p?id=1/**/UNION/**/SELECT/**/1", "SQL injection"),
+    ("/p?id=1%27%20or%20%27%27=%27", "SQL injection"),
+    ("/p?id=1%20union%20select%202", "SQL injection"),
+    ("/x?f=/etc/passwd", "Path traversal"),
+    (r"/x?f=..\x5C..\x5Cwin", "Path traversal"),
+    ("/x?q=<img%20src=x%20onclick=alert(1)>", "Cross-site scripting"),
+    ("/dump.sql?x=1", "Sensitive file probe"),
+    ("/.ssh/id_rsa", "Sensitive file probe"),
+])
+def test_attacks_that_used_to_get_through(path, category):
+    assert [f.category for f in detect_threats([make_entry(path=path)], Thresholds())] == [category]
+
+
+@pytest.mark.parametrize("path", [
+    "/search?q=how+to+backup.sql", "/x?color=red+or+size=1", "/search?q=union+station", "/.well-known/acme",
+    "/x?conversion=1&button=2", "/blog/mice-and-2-men",
+])
+def test_harmless_requests_that_look_a_little_odd(path):
+    assert detect_threats([make_entry(path=path)], Thresholds()) == []
+
+
+def test_wordpress_answers_a_wrong_password_with_200():
+    failed = [make_entry(method="POST", path="/wp-login.php", status=200)] * 5
+    assert [f.category for f in detect_threats(failed, Thresholds())] == ["Brute-force login"]
+    fine = [make_entry(method="POST", path="/wp-login.php", status=302)] * 5
+    assert detect_threats(fine, Thresholds()) == []
+
+
+def test_an_encoded_control_character_never_reaches_the_report():
+    [finding] = detect_threats([make_entry(path="/x?q=%1b[2J%0a../../etc")], Thresholds())
+    assert finding.sample == r"/x?q=\x1b[2J\x0a../../etc"
+
+
+def test_until_a_date_without_dashes_includes_the_whole_day():
+    assert parse_date("20261130", end_of_day=True) == parse_date("2026-11-30", end_of_day=True)

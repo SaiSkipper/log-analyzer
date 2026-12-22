@@ -6,31 +6,41 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import unquote_plus
 
-from .parser import LogEntry
+from .parser import LogEntry, visible
 
 # Signatures of common attacks, matched against the URL-decoded request path.
 ATTACK_PATTERNS: dict[str, re.Pattern[str]] = {
     "SQL injection": re.compile(
-        r"union\s+(all\s+)?select"
+        r"\bunion\s+(all\s+|distinct\s+)?select\b"
         r"|'\s*or\s+'?\w+'?\s*=\s*'?\w+"
-        r"|;\s*drop\s+table"
-        r"|\bsleep\s*\(\s*\d+\s*\)",
+        r"|['\"]\s*(or|and)\s*(['\"])[^'\"]*\3\s*=\s*['\"]"  # ' or ''='
+        r"|\b(or|and)\s+\(?(\d+)\s*=\s*\(?\d+"  # or 1=1
+        r"|;\s*(drop|truncate|alter)\s+table"
+        r"|\b(pg_)?sleep\s*\(\s*\d+\s*\)|\bbenchmark\s*\(\s*\d+\s*,|\bwaitfor\s+delay\b"
+        r"|\binformation_schema\b|\bxp_cmdshell\b",
         re.IGNORECASE,
     ),
-    "Path traversal": re.compile(r"\.\./|\.\.\\"),
+    "Path traversal": re.compile(r"\.\./|\.\.\\|/etc/(passwd|shadow)\b|/proc/self/"),
     "Cross-site scripting": re.compile(
-        r"<\s*script|javascript:|on(error|load)\s*=", re.IGNORECASE
+        r"<\s*(script|iframe|object|embed)\b|javascript:"
+        r"|(?<!\w)on(error|load|click|focus|blur|input|change|toggle|submit|mouse\w{2,5}|key\w{2,5}|pointer\w{2,6})\s*=",
+        re.IGNORECASE,
     ),
     "Sensitive file probe": re.compile(
-        r"/\.(env|git|htaccess|aws)\b|wp-config\.php|/phpmyadmin|\.(sql|bak)$",
+        r"/\.(env|git|svn|hg|htaccess|htpasswd|aws|ssh|ds_store)\b|wp-config\.php|/phpmyadmin"
+        r"|^[^?]*\.(sql|bak)(\.(gz|zip|bz2))?(?=\?|$)",
         re.IGNORECASE,
     ),
 }
 
-LOGIN_PATH = re.compile(r"/(login|signin|wp-login\.php|admin/login)\b", re.IGNORECASE)
+SQL_COMMENT = re.compile(r"/\*[^*]{0,100}\*/")  # UNION/**/SELECT hides the space
+LOG_ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|([\"\\]))")  # nginx writes a quote as \x22, Apache as \"
+
+LOGIN_PATH = re.compile(r"/(log-?in|sign-?in|wp-login\.php)\b", re.IGNORECASE)
+LOGIN_FAILED = (401, 403, 422, 429)
 STATUS_SPEC = re.compile(r"^[1-5](\d\d|xx)$", re.IGNORECASE)
 
 
@@ -113,9 +123,17 @@ def parse_date(text: str, end_of_day: bool = False) -> datetime:
         moment = datetime.fromisoformat(text)
     except ValueError:
         raise ValueError(f"invalid date {text!r}, use YYYY-MM-DD or YYYY-MM-DD HH:MM") from None
-    if end_of_day and len(text) == 10:
+    if end_of_day and _is_bare_date(text):
         moment += timedelta(days=1)
     return moment
+
+
+def _is_bare_date(text: str) -> bool:
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _comparable(timestamp: datetime, reference: datetime) -> datetime:
@@ -148,8 +166,18 @@ def filter_entries(
 
 
 def _decode(path: str) -> str:
-    """URL-decode twice to also catch double-encoded payloads (%2527 -> %27 -> ')."""
+    """Undo the log's own escapes, then URL-decode twice to also catch double-encoded
+    payloads (%2527 -> %27 -> ')."""
+    path = LOG_ESCAPE.sub(lambda m: chr(int(m[1], 16)) if m[1] else m[2], path)
     return unquote_plus(unquote_plus(path))
+
+
+def _login_failed(entry: LogEntry) -> bool:
+    """A refused login. WordPress answers a wrong password with 200 (the form again) and a right one with 302."""
+    if entry.method != "POST" or not LOGIN_PATH.search(_decode(entry.route)):
+        return False
+    wordpress = "wp-login.php" in entry.route.lower() and "action=" not in entry.path
+    return entry.status in LOGIN_FAILED or (wordpress and entry.status == 200)
 
 
 def detect_threats(entries: Iterable[LogEntry], thresholds: Thresholds) -> list[Finding]:
@@ -161,10 +189,11 @@ def detect_threats(entries: Iterable[LogEntry], thresholds: Thresholds) -> list[
     for entry in entries:
         decoded = _decode(entry.path)
         for category, pattern in ATTACK_PATTERNS.items():
-            if pattern.search(decoded):
-                attacks[(entry.ip, category)].append(decoded)
+            if pattern.search(SQL_COMMENT.sub(" ", decoded) if category == "SQL injection" else decoded):
+                # decoding can bring back control characters that were harmless as %1B
+                attacks[(entry.ip, category)].append(visible(decoded))
 
-        if entry.method == "POST" and entry.status in (401, 403) and LOGIN_PATH.search(entry.route):
+        if _login_failed(entry):
             failed_logins[entry.ip].append(entry.path)
 
         if entry.status == 404:

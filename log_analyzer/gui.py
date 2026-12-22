@@ -357,7 +357,7 @@ class App:
     def _parse_worker(self, files: list[Path]) -> None:
         try:
             self._jobs.put(("ok", parse_files(files)))
-        except OSError as error:
+        except Exception as error:  # whatever it is, the window must stop waiting and say so
             self._jobs.put(("error", error))
 
     def _check_worker(self) -> None:
@@ -393,7 +393,8 @@ class App:
 
         names = ", ".join(p.name for p in self.files)
         skipped = f" · {self.parsed.malformed} unreadable lines skipped" if self.parsed.malformed else ""
-        self.status_text.set(f"{names} · {len(self.parsed.entries):,} requests loaded{skipped}")
+        damaged = f" · only the first part of {', '.join(self.parsed.damaged)} could be read" if self.parsed.damaged else ""
+        self.status_text.set(f"{names} · {len(self.parsed.entries):,} requests loaded{skipped}{damaged}")
 
     def clear_filters(self) -> None:
         for var in (self.since_var, self.until_var, self.status_var):
@@ -409,7 +410,14 @@ class App:
         )
         if not target:
             return
-        Path(target).write_text(render(self.report, export_format(target)), encoding="utf-8")
+        if any(Path(target).resolve() == file.resolve() for file in self.files):
+            messagebox.showwarning("Log Analyzer", "That is one of the logs. Choose another name for the report.")
+            return
+        try:
+            Path(target).write_text(render(self.report, export_format(target)), encoding="utf-8")
+        except OSError as error:
+            messagebox.showerror("Log Analyzer", f"Could not save the report:\n\n{error}")
+            return
         self.status_text.set(f"Report saved to {target}")
 
     # ------------------------------------------------------------------ display
