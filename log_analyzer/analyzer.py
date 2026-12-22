@@ -118,7 +118,8 @@ def parse_date(text: str, end_of_day: bool = False) -> datetime:
     With end_of_day=True a bare date means "until the end of that day", so it is
     moved to the next midnight (filters use since <= time < until).
     """
-    text = text.strip()
+    # Python 3.10 reads dates only with their dashes.
+    text = re.sub(r"^(\d{4})(\d\d)(\d\d)(?!\d)", r"\1-\2-\3", text.strip())
     try:
         moment = datetime.fromisoformat(text)
     except ValueError:
