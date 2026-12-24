@@ -106,6 +106,14 @@ The same report as Markdown: [docs/example-report.md](docs/example-report.md).
 - **Output** as coloured terminal text, Markdown or JSON, to the screen or to a file
 - **Automation friendly**: `--fail-on-findings` returns exit code 3, so a cron job or CI step can alert you
 
+## Download for Windows
+
+**[Download LogAnalyzer-windows.zip](https://github.com/SaiSkipper/log-analyzer/releases/latest/download/LogAnalyzer-windows.zip)**,
+extract it and start `LogAnalyzer.exe`. Python is not needed.
+
+The program is built from this code by [GitHub Actions](.github/workflows/release.yml), but it is not signed with a
+paid certificate. Windows may warn about it, and Smart App Control refuses to start it. If so, use Python as below.
+
 ## Installation
 
 ```bash

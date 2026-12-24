@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "log-analyzer"
-version = "1.0.0"
+version = "1.1.0"
 description = "Command-line tool that turns Apache/Nginx access logs into traffic reports and flags suspicious activity."
 readme = "README.md"
 requires-python = ">=3.10"
